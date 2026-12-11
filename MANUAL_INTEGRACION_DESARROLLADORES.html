@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Denarius Connect API v1 — Manual Técnico de Integración para Desarrolladores</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-elev: #11182d;
+      --bg-card: #151e36;
+      --bg-code: #0a0f1d;
+      --border: #24304d;
+      --text: #e6ecf8;
+      --muted: #9aa8c7;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.15);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.15);
+      --sidebar-w: 280px;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside.sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      overflow-y: auto;
+      padding: 24px 18px;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4f8cff, #7c3aed);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .brand h1 { font-size: 15px; margin: 0; line-height: 1.2; }
+    .brand span { font-size: 12px; color: var(--muted); }
+
+    .nav-group { margin-bottom: 18px; }
+    .nav-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 700;
+      margin: 0 0 8px 8px;
+    }
+    .nav-link {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13.5px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-link:hover { background: var(--accent-soft); color: #fff; }
+
+    /* Main */
+    main.content {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      max-width: 1080px;
+      padding: 36px 44px 80px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, rgba(79, 140, 255, 0.16), rgba(124, 58, 237, 0.12));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 32px;
+    }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(34, 197, 94, 0.35); background: var(--ok-soft); }
+    .pill.accent { color: #8ab4ff; border-color: rgba(79, 140, 255, 0.4); background: var(--accent-soft); }
+    .pill.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); background: var(--warn-soft); }
+
+    .hero h2 { margin: 0 0 10px; font-size: 28px; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); max-width: 780px; }
+
+    section { margin-bottom: 44px; scroll-margin-top: 24px; }
+    h3 {
+      font-size: 21px;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: -0.01em;
+    }
+    h4 { font-size: 16px; margin: 22px 0 10px; color: #c7d6f5; }
+    p { margin: 0 0 12px; color: #d3ddf0; }
+
+    /* Cards & Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 16px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 16px 0; }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .card h5 { margin: 0 0 6px; font-size: 14.5px; color: #fff; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin: 16px 0;
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .callout.info { background: var(--accent-soft); border-color: rgba(79, 140, 255, 0.35); }
+    .callout.warn { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.4); }
+    .callout.ok { background: var(--ok-soft); border-color: rgba(34, 197, 94, 0.35); }
+    .callout strong { color: #fff; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 14px 0; border-radius: var(--radius); border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+    th { background: var(--bg-elev); color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr:last-child td { border-bottom: none; }
+    code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: rgba(79, 140, 255, 0.12);
+      color: #b7d1ff;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* HTTP Method Badges */
+    .method {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      min-width: 58px;
+      text-align: center;
+      margin-right: 8px;
+    }
+    .GET { background: var(--ok-soft); color: #4ade80; }
+    .POST { background: var(--accent-soft); color: #60a5fa; }
+    .PUT, .PATCH { background: var(--warn-soft); color: #fbbf24; }
+    .DELETE { background: var(--danger-soft); color: #f87171; }
+
+    /* Endpoint Box */
+    .endpoint {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 18px 0;
+      overflow: hidden;
+    }
+    .endpoint-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 18px;
+      background: var(--bg-elev);
+      border-bottom: 1px solid var(--border);
+    }
+    .endpoint-path { font-family: var(--mono); font-size: 14px; font-weight: 600; color: #fff; }
+    .endpoint-body { padding: 16px 18px; }
+
+    /* Code blocks + tabs */
+    .code-box {
+      position: relative;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 12px 0;
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-soft); color: #8ab4ff; border-color: rgba(79, 140, 255, 0.35); }
+    .copy-btn {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: #fff; }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.8px;
+      line-height: 1.55;
+      color: #dbe7ff;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Flow Diagram */
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin: 16px 0;
+    }
+    .flow-node {
+      flex: 1;
+      min-width: 190px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .flow-node strong { display: block; margin-bottom: 4px; color: #fff; }
+    .flow-node span { font-size: 12.5px; color: var(--muted); }
+    .flow-arrow { font-size: 20px; color: var(--accent); font-weight: 700; }
+
+    /* Checklist */
+    .checklist { list-style: none; padding: 0; margin: 12px 0; }
+    .checklist li {
+      padding: 9px 14px;
+      margin-bottom: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .checklist li::before { content: "✓ "; color: var(--ok); font-weight: 800; margin-right: 6px; }
+
+    /* Testing Playground */
+    .tester-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin: 18px 0;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      background: var(--bg-code);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--accent);
+    }
+    .field textarea { min-height: 155px; resize: vertical; line-height: 1.5; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.secondary {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn.secondary:hover { border-color: var(--accent); }
+    .resp-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+    .status-badge {
+      font-family: var(--mono);
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .status-ok { background: var(--ok-soft); color: #4ade80; }
+    .status-warn { background: var(--warn-soft); color: #fbbf24; }
+    .status-err { background: var(--danger-soft); color: #f87171; }
+    .hmac-result {
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      word-break: break-all;
+    }
+
+    footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    @media (max-width: 900px) {
+      aside.sidebar { display: none; }
+      main.content { margin-left: 0; padding: 24px 18px 60px; }
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      aside.sidebar, .copy-btn { display: none !important; }
+      main.content { margin-left: 0; max-width: 100%; padding: 0; }
+      .card, .endpoint, .code-box, .hero { border-color: #ccc; background: #fff; color: #111; }
+      pre, code { background: #f5f5f5; color: #111; }
+    }
+  </style>
+</head>
+<body>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">D</div>
+      <div>
+        <h1>Denarius Connect</h1>
+        <span>API v1 · SIFEN Paraguay</span>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-title">Introducción</div>
+      <a class="nav-link" href="#especificaciones">1. Especificaciones Técnicas</a>
+      <a class="nav-link" href="#arquitectura">2. Arquitectura y Flujo</a>
+      <a class="nav-link" href="#seguridad">3. Seguridad y Autenticación</a>
+      <a class="nav-link" href="#idempotencia">4. Idempotencia y Concurrencia</a>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-title">Referencia API v1</div>
+      <a class="nav-link" href="#ep-status">Estado de Conexión</a>
+      <a class="nav-link" href="#ep-facturas">Emitir Factura Electrónica</a>
+      <a class="nav-link" href="#ep-consultas">Consultas, XML, KuDE y RUC</a>
+      <a class="nav-link" href="#ep-catalogos">Clientes y Productos</a>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-title">Eventos y Operación</div>
+      <a class="nav-link" href="#webhooks">5. Webhooks (HMAC-SHA256)</a>
+      <a class="nav-link" href="#errores">6. Rate Limit y Errores HTTP</a>
+      <a class="nav-link" href="#pruebas">7. Apartado de Pruebas</a>
+      <a class="nav-link" href="#checklist">8. Checklist de Producción</a>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="hero">
+      <div class="hero-badges">
+        <span class="pill accent">API REST · v1</span>
+        <span class="pill ok">SIFEN / e-Kuatia v150</span>
+        <span class="pill ok">HMAC-SHA256 · API Keys · IP Allowlist</span>
+        <span class="pill warn">HTTPS Obligatorio en Producción</span>
+      </div>
+      <h2>Manual Técnico de Integración — Denarius Connect</h2>
+      <p>
+        Guía oficial para desarrolladores de sistemas externos (ERP, POS, e-commerce, CRM y aplicaciones a medida)
+        que deseen emitir, consultar, anular y recibir notificaciones de Documentos Electrónicos (DE) de Paraguay
+        a través de <strong>Denarius (by Aurelius)</strong>.
+      </p>
+    </div>
+
+    <!-- 1. Especificaciones Técnicas -->
+    <section id="especificaciones">
+      <h3>1. Especificaciones Técnicas Generales</h3>
+      <div class="grid-3">
+        <div class="card">
+          <h5>Protocolo y Formato</h5>
+          <p>REST sobre HTTPS (TLS 1.2+). Payloads en <code>application/json; charset=utf-8</code>. XML de descarga en <code>application/xml</code>.</p>
+        </div>
+        <div class="card">
+          <h5>Base URL Versionada</h5>
+          <p><code>https://&lt;host&gt;/api/v1</code><br/>OpenAPI interactivo disponible en <code>/docs</code> y <code>/redoc</code>.</p>
+        </div>
+        <div class="card">
+          <h5>Cumplimiento DNIT / SIFEN</h5>
+          <p>Manual Técnico v150, CDC 44 dígitos (Módulo 11), Firma XMLDSig (Exclusive C14N), QR <code>cHashQR</code> SHA-256, SOAP 1.2 + mTLS.</p>
+        </div>
+        <div class="card">
+          <h5>Aislamiento Multitenant</h5>
+          <p>Cada API Key está vinculada de forma inmutable a una única <code>empresa_id</code>. Es imposible acceder a datos de otro contribuyente.</p>
+        </div>
+        <div class="card">
+          <h5>Certificados Digitales</h5>
+          <p>Los archivos <code>.p12</code> y su contraseña cifrada (Fernet AES) residen exclusivamente en Denarius; el integrador nunca maneja claves privadas.</p>
+        </div>
+        <div class="card">
+          <h5>Trazabilidad Total</h5>
+          <p>Cada respuesta incluye <code>X-Request-ID</code> y todas las operaciones quedan registradas en <code>AuditLog</code> con IP y marca temporal UTC.</p>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ambiente</th>
+              <th>URL Base de Ejemplo</th>
+              <th>SIFEN DNIT</th>
+              <th>Uso Recomendado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Local / Docker</strong></td>
+              <td><code>http://localhost:8085/api/v1</code></td>
+              <td><code>test</code></td>
+              <td>Desarrollo e integración inicial</td>
+            </tr>
+            <tr>
+              <td><strong>Homologación</strong></td>
+              <td><code>https://sandbox.tudominio.com/api/v1</code></td>
+              <td><code>test</code></td>
+              <td>Pruebas de extremo a extremo con certificado de pruebas</td>
+            </tr>
+            <tr>
+              <td><strong>Producción</strong></td>
+              <td><code>https://api.tudominio.com/api/v1</code></td>
+              <td><code>prod</code></td>
+              <td>Emisión fiscal con validez tributaria (HTTPS obligatorio)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. Arquitectura -->
+    <section id="arquitectura">
+      <h3>2. Arquitectura y Ciclo de Vida de Emisión</h3>
+      <div class="flow">
+        <div class="flow-node">
+          <strong>1. Sistema Externo</strong>
+          <span>Envía JSON + <code>X-API-Key</code> + <code>Idempotency-Key</code> + <code>external_id</code></span>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node">
+          <strong>2. Denarius Connect</strong>
+          <span>Valida scopes/IP, bloquea correlativo, genera CDC/QR, valida XSD y firma XMLDSig</span>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node">
+          <strong>3. SIFEN / DNIT</strong>
+          <span>Recepción síncrona vía SOAP 1.2 + mTLS y retorno de protocolo oficial</span>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node">
+          <strong>4. Webhook Asíncrono</strong>
+          <span>POST firmado con <code>HMAC-SHA256</code> hacia su ERP con resultado final</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Seguridad -->
+    <section id="seguridad">
+      <h3>3. Seguridad, Autenticación y Control de Acceso</h3>
+      <p>
+        Denarius implementa defensa en profundidad para conexiones máquina-a-máquina. Un administrador de la empresa
+        genera la API Key desde <code>POST /api/api-keys</code> (sesión JWT) y la entrega por un canal seguro al equipo integrador.
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h5>Almacenamiento Seguro de Claves</h5>
+          <p>Denarius solo guarda el hash <strong>SHA-256</strong> de la API Key. La clave completa (<code>dnk_live_...</code>) se muestra una única vez al crearla o rotarla.</p>
+        </div>
+        <div class="card">
+          <h5>Lista Blanca de IPs (<code>allowed_ips</code>)</h5>
+          <p>Cada API Key puede restringirse a IPs fijas o rangos CIDR (ej. <code>200.10.20.30</code>, <code>190.128.0.0/16</code>). Cualquier otra IP recibe <code>403 Forbidden</code> y se audita.</p>
+        </div>
+        <div class="card">
+          <h5>Protección Anti-SSRF en Webhooks</h5>
+          <p>Se bloquean IPs privadas (RFC1918), loopback (<code>127.0.0.1</code>), metadata cloud (<code>169.254.169.254</code>), dominios <code>.local/.internal</code> y redirecciones HTTP.</p>
+        </div>
+        <div class="card">
+          <h5>Cabeceras OWASP y Límite de Payload</h5>
+          <p>Se inyectan <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, <code>HSTS</code> en prod, <code>Cache-Control: no-store</code> y tope de 5 MB por solicitud.</p>
+        </div>
+      </div>
+
+      <h4>Cómo enviar credenciales en cada petición</h4>
+      <div class="code-box">
+        <div class="code-head">
+          <span>HTTP Headers (Recomendado)</span>
+          <button class="copy-btn" onclick="copyText(this)">Copiar</button>
+        </div>
+        <pre>X-API-Key: dnk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+Content-Type: application/json</pre>
+      </div>
+      <div class="callout warn">
+        <strong>Regla de oro de seguridad:</strong> Nunca incruste la API Key en código frontend (navegador o apps móviles) ni la suba a repositorios Git. Consúmala siempre desde su servidor backend y configure <code>allowed_ips</code> + fecha de vencimiento (<code>expires_in_days</code>) + rotación periódica (<code>POST /api/api-keys/{id}/rotar</code>).
+      </div>
+
+      <h4>Matriz de Scopes (Principio de Mínimo Privilegio)</h4>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Scope</th><th>Permisos otorgados</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>facturas:read</code></td><td>Listar/consultar facturas, buscar por CDC o <code>external_id</code>, descargar XML/KuDE, consultar SIFEN y RUC.</td></tr>
+            <tr><td><code>facturas:write</code></td><td>Emitir, firmar, enviar a SIFEN y cancelar facturas.</td></tr>
+            <tr><td><code>clientes:read</code> / <code>clientes:write</code></td><td>Consultar o sincronizar (upsert por RUC) el catálogo de clientes.</td></tr>
+            <tr><td><code>productos:read</code> / <code>productos:write</code></td><td>Consultar, crear o actualizar productos y stock.</td></tr>
+            <tr><td><code>webhooks:manage</code></td><td>Registrar, editar, probar, eliminar webhooks y consultar historial de entregas.</td></tr>
+            <tr><td><code>*</code></td><td>Acceso operativo total sobre <code>/api/v1</code> de la empresa (nunca permite administración de usuarios, certificados ni API Keys).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Idempotencia -->
+    <section id="idempotencia">
+      <h3>4. Idempotencia y Control de Concurrencia</h3>
+      <p>
+        En integraciones fiscales, un reintento por <em>timeout</em> nunca debe generar una factura duplicada ni saltar numeración.
+      </p>
+      <div class="callout ok">
+        <strong>Cómo funciona:</strong> Envíe siempre el header <code>Idempotency-Key</code> (único por venta en su sistema, máx. 128 caracteres) y el campo <code>external_id</code>. Si Denarius recibe dos veces el mismo <code>Idempotency-Key</code> para su empresa, devuelve la factura original con el mismo <code>id</code>, <code>cdc</code> y <code>numero_documento</code> sin volver a facturar.
+      </div>
+      <p>
+        Internamente, Denarius ejecuta un bloqueo transaccional de fila (<code>SELECT ... FOR UPDATE</code> en PostgreSQL) sobre el contador <code>ultimo_num_doc</code> del emisor, permitiendo múltiples cajas o procesos emitiendo en paralelo sin colisiones.
+      </p>
+    </section>
+
+    <!-- Referencia API -->
+    <section id="ep-status">
+      <h3>Referencia de Endpoints (<code>/api/v1</code>)</h3>
+
+      <div class="endpoint">
+        <div class="endpoint-head">
+          <div><span class="method GET">GET</span><span class="endpoint-path">/api/v1/status</span></div>
+          <span class="pill accent">Cualquier API Key válida</span>
+        </div>
+        <div class="endpoint-body">
+          <p>Verifica credenciales, ambiente SIFEN activo, datos del emisor, último correlativo y vigencia del certificado <code>.p12</code>.</p>
+          <div class="code-box">
+            <div class="code-head">
+              <span>Respuesta 200 OK</span>
+              <button class="copy-btn" onclick="copyText(this)">Copiar</button>
+            </div>
+            <pre>{
+  "ok": true,
+  "api_version": "v1",
+  "sifen_ambiente": "test",
+  "auth_mode": "api_key",
+  "empresa_id": 1,
+  "empresa_nombre": "Mi Empresa S.A.",
+  "emisor_ruc": "80012345-6",
+  "emisor_razon_social": "MI EMPRESA S.A.",
+  "ultimo_num_doc": 42,
+  "certificado_activo": true,
+  "certificado_vence": "2027-05-10T00:00:00",
+  "scopes": ["facturas:read", "facturas:write", "webhooks:manage"]
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ep-facturas">
+      <div class="endpoint">
+        <div class="endpoint-head">
+          <div><span class="method POST">POST</span><span class="endpoint-path">/api/v1/facturas</span></div>
+          <span class="pill accent">Scope: facturas:write</span>
+        </div>
+        <div class="endpoint-body">
+          <p>
+            Crea un Documento Electrónico, calcula totales e IVA (0%, 5%, 10%), genera CDC de 44 dígitos, valida el XML contra el XSD oficial v150 y,
+            si <code>firmar: true</code> y <code>enviar_sifen: true</code>, lo firma con el certificado almacenado y lo transmite a SIFEN en una sola llamada.
+          </p>
+
+          <div class="code-box" data-tabs>
+            <div class="code-head">
+              <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab(this, 'curl')">cURL</button>
+                <button class="tab-btn" onclick="switchTab(this, 'python')">Python</button>
+                <button class="tab-btn" onclick="switchTab(this, 'node')">Node.js</button>
+                <button class="tab-btn" onclick="switchTab(this, 'csharp')">C# (.NET)</button>
+              </div>
+              <button class="copy-btn" onclick="copyActiveTab(this)">Copiar</button>
+            </div>
+
+            <div class="tab-panel active" data-lang="curl"><pre>curl -X POST "https://api.tudominio.com/api/v1/facturas" \
+  -H "X-API-Key: dnk_live_TU_API_KEY" \
+  -H "Idempotency-Key: venta-2026-000145" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "external_id": "VENTA-2026-000145",
+    "i_tip_emi": 1,
+    "i_ti_de": 1,
+    "receptor_ruc": "4567890",
+    "receptor_dv": "1",
+    "receptor_nombre": "CLIENTE EJEMPLO S.R.L.",
+    "receptor_dir": "Av. Mariscal Lopez 1234",
+    "i_cond_ope": 1,
+    "firmar": true,
+    "enviar_sifen": true,
+    "lineas": [
+      {
+        "d_cod_int": "SERV-001",
+        "d_des_pro_ser": "Suscripcion anual plataforma",
+        "d_cant_pro_ser": 1,
+        "d_p_uni_pro_ser": 550000,
+        "d_tasa_iva": 10
+      }
+    ]
+  }'</pre></div>
+
+            <div class="tab-panel" data-lang="python"><pre>import httpx
+
+resp = httpx.post(
+    "https://api.tudominio.com/api/v1/facturas",
+    headers={
+        "X-API-Key": "dnk_live_TU_API_KEY",
+        "Idempotency-Key": "venta-2026-000145",
+    },
+    json={
+        "external_id": "VENTA-2026-000145",
+        "receptor_ruc": "4567890",
+        "receptor_dv": "1",
+        "receptor_nombre": "CLIENTE EJEMPLO S.R.L.",
+        "receptor_dir": "Av. Mariscal Lopez 1234",
+        "i_cond_ope": 1,
+        "firmar": True,
+        "enviar_sifen": True,
+        "lineas": [
+            {
+                "d_cod_int": "SERV-001",
+                "d_des_pro_ser": "Suscripcion anual plataforma",
+                "d_cant_pro_ser": 1,
+                "d_p_uni_pro_ser": 550000,
+                "d_tasa_iva": 10,
+            }
+        ],
+    },
+    timeout=30.0,
+)
+resp.raise_for_status()
+factura = resp.json()
+print("CDC:", factura["cdc"], "Estado:", factura["estado_envio"])</pre></div>
+
+            <div class="tab-panel" data-lang="node"><pre>const response = await fetch("https://api.tudominio.com/api/v1/facturas", {
+  method: "POST",
+  headers: {
+    "X-API-Key": process.env.DENARIUS_API_KEY,
+    "Idempotency-Key": "venta-2026-000145",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    external_id: "VENTA-2026-000145",
+    receptor_ruc: "4567890",
+    receptor_dv: "1",
+    receptor_nombre: "CLIENTE EJEMPLO S.R.L.",
+    receptor_dir: "Av. Mariscal Lopez 1234",
+    i_cond_ope: 1,
+    firmar: true,
+    enviar_sifen: true,
+    lineas: [
+      {
+        d_cod_int: "SERV-001",
+        d_des_pro_ser: "Suscripcion anual plataforma",
+        d_cant_pro_ser: 1,
+        d_p_uni_pro_ser: 550000,
+        d_tasa_iva: 10,
+      },
+    ],
+  }),
+});
+const factura = await response.json();
+console.log("CDC:", factura.cdc, "Estado:", factura.estado_envio);</pre></div>
+
+            <div class="tab-panel" data-lang="csharp"><pre>using var client = new HttpClient();
+client.DefaultRequestHeaders.Add("X-API-Key", Environment.GetEnvironmentVariable("DENARIUS_API_KEY"));
+client.DefaultRequestHeaders.Add("Idempotency-Key", "venta-2026-000145");
+
+var payload = new {
+    external_id = "VENTA-2026-000145",
+    receptor_ruc = "4567890",
+    receptor_dv = "1",
+    receptor_nombre = "CLIENTE EJEMPLO S.R.L.",
+    firmar = true,
+    enviar_sifen = true,
+    lineas = new[] {
+        new { d_cod_int = "SERV-001", d_des_pro_ser = "Suscripcion anual", d_cant_pro_ser = 1, d_p_uni_pro_ser = 550000, d_tasa_iva = 10 }
+    }
+};
+var resp = await client.PostAsJsonAsync("https://api.tudominio.com/api/v1/facturas", payload);
+resp.EnsureSuccessStatusCode();</pre></div>
+          </div>
+
+          <div class="code-box">
+            <div class="code-head">
+              <span>Respuesta 201 Created</span>
+              <button class="copy-btn" onclick="copyText(this)">Copiar</button>
+            </div>
+            <pre>{
+  "id": 105,
+  "empresa_id": 1,
+  "cdc": "01800123456001001000004322026121111234567890",
+  "numero_documento": 43,
+  "d_fe_emi_de": "2026-12-11T14:50:00",
+  "receptor_nombre": "CLIENTE EJEMPLO S.R.L.",
+  "receptor_ruc": "4567890",
+  "d_tot_gral_ope": 550000,
+  "d_tot_iva": 50000,
+  "estado_envio": "aprobado",
+  "sifen_protocolo": "123456789012345",
+  "cancelado": false,
+  "external_id": "VENTA-2026-000145",
+  "idempotency_key": "venta-2026-000145",
+  "created_at": "2026-12-11T14:50:01"
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ep-consultas">
+      <h4>Consultas de Facturas, XML, KuDE, Cancelación y RUC</h4>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Método y Ruta</th><th>Scope</th><th>Descripción</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas</code></td><td><code>facturas:read</code></td><td>Lista paginada (<code>?skip=0&amp;limit=100&amp;estado=&amp;external_id=&amp;cdc=</code>)</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas/{id}</code></td><td><code>facturas:read</code></td><td>Detalle completo incluyendo QR, XML generado/firmado y respuesta SIFEN</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas/by-cdc/{cdc}</code></td><td><code>facturas:read</code></td><td>Consulta directa por CDC de 44 dígitos</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas/by-external-id/{external_id}</code></td><td><code>facturas:read</code></td><td>Consulta directa por ID de venta del sistema externo</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas/{id}/xml?firmado=true</code></td><td><code>facturas:read</code></td><td>Descarga del archivo XML oficial (<code>application/xml</code>)</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/facturas/{id}/kude</code></td><td><code>facturas:read</code></td><td>Representación gráfica KuDE con QR incrustado (<code>text/html</code>)</td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/facturas/{id}/firmar</code></td><td><code>facturas:write</code></td><td>Firma un DE en estado <code>pendiente</code></td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/facturas/{id}/enviar</code></td><td><code>facturas:write</code></td><td>Envía un DE <code>firmado</code> a SIFEN</td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/facturas/{id}/cancelar</code></td><td><code>facturas:write</code></td><td>Cancela/invalida factura (body: <code>{"motivo": "..."}</code>)</td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/facturas/{id}/consultar-sifen</code></td><td><code>facturas:read</code></td><td>Consulta en tiempo real el estado del CDC en DNIT/SIFEN</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/ruc/{ruc}</code></td><td><code>facturas:read</code></td><td>Consulta razón social y estado de un RUC ante SIFEN</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="ep-catalogos">
+      <h4>Catálogos de Clientes y Productos</h4>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Método y Ruta</th><th>Scope</th><th>Descripción</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/clientes</code></td><td><code>clientes:read</code></td><td>Lista clientes registrados de la empresa</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/clientes/{ruc}</code></td><td><code>clientes:read</code></td><td>Obtiene cliente por RUC</td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/clientes</code></td><td><code>clientes:write</code></td><td>Crea o actualiza (upsert por RUC) un cliente</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/productos</code></td><td><code>productos:read</code></td><td>Lista productos/servicios</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/productos/{sku}</code></td><td><code>productos:read</code></td><td>Obtiene producto por código SKU</td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/productos</code></td><td><code>productos:write</code></td><td>Crea un nuevo producto</td></tr>
+            <tr><td><span class="method PATCH">PATCH</span><code>/api/v1/productos/{id}</code></td><td><code>productos:write</code></td><td>Actualiza precio, descripción o stock</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Webhooks -->
+    <section id="webhooks">
+      <h3>5. Webhooks en Tiempo Real (Denarius Connect)</h3>
+      <p>
+        Configure uno o más endpoints HTTPS en su sistema para recibir notificaciones automáticas cada vez que un DE cambia de estado.
+        Eventos disponibles: <code>factura.creada</code>, <code>factura.firmada</code>, <code>factura.aprobada</code>,
+        <code>factura.rechazada</code>, <code>factura.cancelada</code>, <code>webhook.test</code> o <code>*</code> (todos).
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Endpoint</th><th>Scope</th><th>Función</th></tr></thead>
+          <tbody>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/webhooks</code></td><td><code>webhooks:manage</code></td><td>Registra URL y evento; retorna <code>secreto</code> HMAC (<code>whsec_...</code>)</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/webhooks</code></td><td><code>webhooks:manage</code></td><td>Lista webhooks activos/inactivos</td></tr>
+            <tr><td><span class="method PUT">PUT</span><code>/api/v1/webhooks/{id}</code></td><td><code>webhooks:manage</code></td><td>Modifica URL, evento o estado <code>activo</code></td></tr>
+            <tr><td><span class="method POST">POST</span><code>/api/v1/webhooks/{id}/test</code></td><td><code>webhooks:manage</code></td><td>Envía evento <code>webhook.test</code> firmado para verificar su servidor</td></tr>
+            <tr><td><span class="method GET">GET</span><code>/api/v1/webhooks/{id}/deliveries</code></td><td><code>webhooks:manage</code></td><td>Historial de entregas HTTP, intentos y códigos de respuesta</td></tr>
+            <tr><td><span class="method DELETE">DELETE</span><code>/api/v1/webhooks/{id}</code></td><td><code>webhooks:manage</code></td><td>Elimina la suscripción</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>Verificación obligatoria de firma HMAC-SHA256</h4>
+      <p>
+        Denarius firma cada entrega con <code>HMAC-SHA256(secreto, "&lt;X-Denarius-Timestamp&gt;.&lt;raw_body&gt;")</code> y envía
+        <code>X-Denarius-Signature: sha256=&lt;hex&gt;</code>. Verifique siempre la firma usando comparación en tiempo constante
+        y rechace marcas de tiempo con más de 5 minutos de antigüedad para evitar ataques de repetición (<em>replay</em>).
+      </p>
+
+      <div class="code-box" data-tabs>
+        <div class="code-head">
+          <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab(this, 'py-wh')">Python</button>
+            <button class="tab-btn" onclick="switchTab(this, 'js-wh')">Node.js</button>
+            <button class="tab-btn" onclick="switchTab(this, 'php-wh')">PHP</button>
+          </div>
+          <button class="copy-btn" onclick="copyActiveTab(this)">Copiar</button>
+        </div>
+
+        <div class="tab-panel active" data-lang="py-wh"><pre>import hashlib, hmac, time
+
+def verificar_webhook(raw_body: bytes, timestamp: str, signature: str, secret: str) -> bool:
+    if abs(time.time() - int(timestamp)) > 300:
+        return False  # Protección anti-replay (ventana de 5 minutos)
+    msg = f"{timestamp}.".encode("utf-8") + raw_body
+    expected = "sha256=" + hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature)</pre></div>
+
+        <div class="tab-panel" data-lang="js-wh"><pre>const crypto = require("crypto");
+
+function verificarWebhook(rawBodyBuffer, timestamp, signatureHeader, secret) {
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const payload = Buffer.concat([Buffer.from(`${timestamp}.`, "utf8"), rawBodyBuffer]);
+  const expected = "sha256=" + crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatureHeader));
+}</pre></div>
+
+        <div class="tab-panel" data-lang="php-wh"><pre>&lt;?php
+function verificarWebhook(string $rawBody, string $timestamp, string $signature, string $secret): bool {
+    if (abs(time() - (int)$timestamp) > 300) return false;
+    $expected = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret);
+    return hash_equals($expected, $signature);
+}</pre></div>
+      </div>
+    </section>
+
+    <!-- 6. Rate Limiting & Errores -->
+    <section id="errores">
+      <h3>6. Rate Limiting y Códigos de Error</h3>
+      <p>
+        Límite por defecto: <strong>120 solicitudes/minuto</strong> por API Key. Revise los headers
+        <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code> y <code>X-RateLimit-Reset</code> en cada respuesta.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Código</th><th>Significado</th><th>Acción Recomendada</th></tr></thead>
+          <tbody>
+            <tr><td><code>200 / 201 / 204</code></td><td>Operación completada</td><td>Persistir <code>cdc</code>, <code>numero_documento</code> y <code>estado_envio</code></td></tr>
+            <tr><td><code>400</code></td><td>Error de negocio / parámetro inválido</td><td>Corregir datos enviados (no reintentar igual)</td></tr>
+            <tr><td><code>401</code></td><td>API Key inválida, revocada o expirada</td><td>Verificar secreto o solicitar rotación de clave</td></tr>
+            <tr><td><code>403</code></td><td>Scope insuficiente o IP fuera de <code>allowed_ips</code></td><td>Verificar permisos o registrar IP de salida</td></tr>
+            <tr><td><code>404</code></td><td>Recurso no encontrado</td><td>Validar ID, CDC o <code>external_id</code></td></tr>
+            <tr><td><code>413</code></td><td>Payload supera límite (5 MB)</td><td>Reducir tamaño de la solicitud</td></tr>
+            <tr><td><code>422</code></td><td>Error de validación JSON o esquema XSD SIFEN</td><td>Revisar detalle de campos/errores XSD</td></tr>
+            <tr><td><code>429</code></td><td>Límite de tasa excedido</td><td>Esperar <code>Retry-After</code> segundos y reintentar</td></tr>
+            <tr><td><code>500</code></td><td>Error interno / comunicación externa</td><td>Reintentar con backoff usando el mismo <code>Idempotency-Key</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. Apartado de Pruebas -->
+    <section id="pruebas">
+      <h3>7. Apartado de Pruebas y Consola Interactiva</h3>
+      <p>
+        Utilice esta sección para validar su integración de punta a punta antes de pasar a producción.
+        Puede ejecutar solicitudes reales contra el servidor de pruebas directamente desde el navegador,
+        seguir la guía paso a paso con <code>cURL</code>, verificar firmas <code>HMAC-SHA256</code> y correr la batería automatizada.
+      </p>
+
+      <h4>7.1 Consola Interactiva de Pruebas en Vivo</h4>
+      <div class="tester-card">
+        <div class="form-grid">
+          <div class="field">
+            <label for="test-base-url">Base URL del Servidor</label>
+            <input id="test-base-url" type="text" value="http://187.77.247.23:8085" placeholder="https://api.tudominio.com" />
+          </div>
+          <div class="field">
+            <label for="test-api-key">API Key (Header X-API-Key)</label>
+            <input id="test-api-key" type="password" placeholder="dnk_live_..." />
+          </div>
+          <div class="field">
+            <label for="test-scenario">Escenario de Prueba</label>
+            <select id="test-scenario" onchange="loadTestScenario()">
+              <option value="health">1. GET /api/health (Salud del servidor)</option>
+              <option value="status">2. GET /api/v1/status (Validar API Key y Emisor)</option>
+              <option value="emitir_borrador">3. POST /api/v1/facturas (Borrador sin SIFEN + XSD)</option>
+              <option value="listar_facturas">4. GET /api/v1/facturas (Listar últimas facturas)</option>
+              <option value="crear_cliente">5. POST /api/v1/clientes (Upsert cliente prueba)</option>
+              <option value="listar_productos">6. GET /api/v1/productos (Catálogo de productos)</option>
+              <option value="listar_webhooks">7. GET /api/v1/webhooks (Listar webhooks)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="test-method">Método HTTP</label>
+            <select id="test-method">
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="test-path">Endpoint</label>
+            <input id="test-path" type="text" value="/api/health" />
+          </div>
+          <div class="field">
+            <label for="test-idem">Idempotency-Key (opcional / POST facturas)</label>
+            <input id="test-idem" type="text" placeholder="test-venta-001" />
+          </div>
+        </div>
+
+        <div class="field" id="test-body-wrap" style="display:none; margin-bottom: 12px;">
+          <label for="test-body">Payload JSON</label>
+          <textarea id="test-body" spellcheck="false"></textarea>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn" id="btn-run-test" onclick="runLiveTest()">&#9654; Ejecutar Prueba</button>
+          <button class="btn secondary" onclick="generateIdemKey()">Generar Idempotency-Key</button>
+          <button class="btn secondary" onclick="toggleApiKeyVisibility()">Mostrar / Ocultar Key</button>
+          <button class="btn secondary" onclick="clearTestOutput()">Limpiar Respuesta</button>
+        </div>
+
+        <div id="test-output-area" style="display:none; margin-top: 14px;">
+          <div class="resp-meta" id="test-resp-meta"></div>
+          <div class="code-box">
+            <div class="code-head">
+              <span id="test-resp-headers">Respuesta del Servidor</span>
+              <button class="copy-btn" onclick="copyText(this)">Copiar</button>
+            </div>
+            <pre id="test-resp-body"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout info">
+        <strong>Tip de uso sin CORS:</strong> Si abre este manual directamente desde el servidor en
+        <code>/api/docs/integracion</code>, las peticiones se ejecutan sobre el mismo origen sin restricciones CORS.
+        Si lo abre como archivo local (<code>file://</code>), asegúrese de que el servidor tenga configurado <code>DENARIUS_CORS_ORIGINS</code> o ejecute los comandos <code>cURL</code> de abajo.
+      </div>
+
+      <h4>7.2 Guía de Pruebas E2E Paso a Paso (cURL)</h4>
+      <div class="code-box" data-tabs>
+        <div class="code-head">
+          <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab(this, 'step-1')">Paso 1: Conexión</button>
+            <button class="tab-btn" onclick="switchTab(this, 'step-2')">Paso 2: Factura + Idempotencia</button>
+            <button class="tab-btn" onclick="switchTab(this, 'step-3')">Paso 3: XML y KuDE</button>
+            <button class="tab-btn" onclick="switchTab(this, 'step-4')">Paso 4: Webhook Test</button>
+          </div>
+          <button class="copy-btn" onclick="copyActiveTab(this)">Copiar</button>
+        </div>
+
+        <div class="tab-panel active" data-lang="step-1"><pre># 1) Verificar salud pública del servicio
+curl -s "http://187.77.247.23:8085/api/health"
+
+# 2) Validar API Key, emisor, scopes y vigencia del certificado .p12
+curl -s "http://187.77.247.23:8085/api/v1/status" \
+  -H "X-API-Key: dnk_live_TU_API_KEY"</pre></div>
+
+        <div class="tab-panel" data-lang="step-2"><pre># Emitir factura en modo borrador (calcula IVA, CDC, QR y valida XSD sin transmitir a SIFEN)
+curl -i -X POST "http://187.77.247.23:8085/api/v1/facturas" \
+  -H "X-API-Key: dnk_live_TU_API_KEY" \
+  -H "Idempotency-Key: prueba-e2e-0001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "external_id": "PRUEBA-E2E-0001",
+    "receptor_ruc": "80012345",
+    "receptor_dv": "6",
+    "receptor_nombre": "CLIENTE DE PRUEBAS S.A.",
+    "receptor_dir": "Av. Espana 1000",
+    "i_cond_ope": 1,
+    "firmar": false,
+    "enviar_sifen": false,
+    "lineas": [
+      {
+        "d_cod_int": "TEST-01",
+        "d_des_pro_ser": "Servicio de prueba integracion",
+        "d_cant_pro_ser": 1,
+        "d_p_uni_pro_ser": 110000,
+        "d_tasa_iva": 10
+      }
+    ]
+  }'
+
+# Repita EXACTAMENTE el mismo comando anterior:
+# Debe retornar el mismo "id", "cdc" y "numero_documento" (idempotencia garantizada).</pre></div>
+
+        <div class="tab-panel" data-lang="step-3"><pre># Consultar por external_id de su ERP
+curl -s "http://187.77.247.23:8085/api/v1/facturas/by-external-id/PRUEBA-E2E-0001" \
+  -H "X-API-Key: dnk_live_TU_API_KEY"
+
+# Descargar XML generado (reemplace {ID} por el id retornado)
+curl -s "http://187.77.247.23:8085/api/v1/facturas/{ID}/xml?firmado=false" \
+  -H "X-API-Key: dnk_live_TU_API_KEY" -o factura_test.xml
+
+# Descargar representación gráfica KuDE (HTML con QR)
+curl -s "http://187.77.247.23:8085/api/v1/facturas/{ID}/kude" \
+  -H "X-API-Key: dnk_live_TU_API_KEY" -o kude_test.html</pre></div>
+
+        <div class="tab-panel" data-lang="step-4"><pre># 1) Registrar webhook HTTPS de prueba (requiere scope webhooks:manage)
+curl -X POST "http://187.77.247.23:8085/api/v1/webhooks" \
+  -H "X-API-Key: dnk_live_TU_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://webhook.site/TU-UUID-DE-PRUEBA",
+    "evento": "*"
+  }'
+
+# 2) Disparar evento de prueba firmado con HMAC-SHA256 (reemplace {WH_ID})
+curl -X POST "http://187.77.247.23:8085/api/v1/webhooks/{WH_ID}/test" \
+  -H "X-API-Key: dnk_live_TU_API_KEY"
+
+# 3) Verificar historial de entregas y código HTTP recibido
+curl -s "http://187.77.247.23:8085/api/v1/webhooks/{WH_ID}/deliveries" \
+  -H "X-API-Key: dnk_live_TU_API_KEY"</pre></div>
+      </div>
+
+      <h4>7.3 Verificador Local de Firma HMAC-SHA256 (Webhooks)</h4>
+      <div class="tester-card">
+        <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 12px;">
+          Pruebe su lógica de verificación de webhooks pegando el <code>X-Denarius-Timestamp</code>, el secreto <code>whsec_...</code> y el cuerpo exacto recibido. El cálculo se realiza 100% en su navegador usando Web Crypto API.
+        </p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="hmac-secret">Secreto del Webhook (whsec_...)</label>
+            <input id="hmac-secret" type="text" value="whsec_ejemplo_prueba_123456" />
+          </div>
+          <div class="field">
+            <label for="hmac-ts">X-Denarius-Timestamp</label>
+            <input id="hmac-ts" type="text" value="1770000000" />
+          </div>
+          <div class="field">
+            <label for="hmac-sig">X-Denarius-Signature recibida (opcional)</label>
+            <input id="hmac-sig" type="text" placeholder="sha256=..." />
+          </div>
+        </div>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="hmac-body">Raw Body recibido</label>
+          <textarea id="hmac-body" style="min-height: 85px;" spellcheck="false">{"event":"webhook.test","empresa_id":1,"data":{"ok":true}}</textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn" onclick="computeHmac()">Calcular / Validar Firma HMAC</button>
+        </div>
+        <div class="hmac-result" id="hmac-output" style="display:none;"></div>
+      </div>
+
+      <h4>7.4 Matriz de Casos de Prueba Recomendados (QA)</h4>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Caso de Prueba</th><th>Entrada / Condición</th><th>Resultado Esperado</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Autenticación válida</strong></td><td><code>GET /api/v1/status</code> con API Key activa</td><td><code>200 OK</code> con <code>ok: true</code> y datos del emisor</td></tr>
+            <tr><td><strong>API Key inválida o revocada</strong></td><td><code>X-API-Key: dnk_live_invalida</code></td><td><code>401 Unauthorized</code></td></tr>
+            <tr><td><strong>Scope insuficiente</strong></td><td><code>POST /api/v1/facturas</code> con clave solo <code>facturas:read</code></td><td><code>403 Forbidden</code></td></tr>
+            <tr><td><strong>Restricción por IP</strong></td><td>Llamada desde IP fuera de <code>allowed_ips</code></td><td><code>403 Forbidden</code> + registro en <code>AuditLog</code></td></tr>
+            <tr><td><strong>Idempotencia</strong></td><td>2 veces <code>POST /api/v1/facturas</code> con mismo <code>Idempotency-Key</code></td><td>Mismo <code>id</code>, <code>cdc</code> y <code>numero_documento</code></td></tr>
+            <tr><td><strong>Validación fiscal</strong></td><td><code>d_tasa_iva: 15</code> (tasa inexistente en Paraguay)</td><td><code>400 Bad Request</code></td></tr>
+            <tr><td><strong>Protección Anti-SSRF</strong></td><td><code>POST /api/v1/webhooks</code> apuntando a <code>http://127.0.0.1</code></td><td><code>400 Bad Request</code> (bloqueado)</td></tr>
+            <tr><td><strong>Rate Limit</strong></td><td>Superar 120 req/min con la misma API Key</td><td><code>429 Too Many Requests</code> + header <code>Retry-After</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>7.5 Suite de Pruebas Automatizadas (Backend)</h4>
+      <p>El repositorio incluye una suite completa de pruebas automatizadas en <code>tests/test_integracion_api.py</code> que valida API Keys, scopes, IP allowlist, idempotencia, webhooks HMAC, protección anti-SSRF y rate limiting:</p>
+      <div class="code-box">
+        <div class="code-head">
+          <span>Ejecución con pytest</span>
+          <button class="copy-btn" onclick="copyText(this)">Copiar</button>
+        </div>
+        <pre>pytest tests/test_integracion_api.py -v</pre>
+      </div>
+    </section>
+
+    <!-- 8. Checklist -->
+    <section id="checklist">
+      <h3>8. Checklist de Seguridad y Paso a Producción</h3>
+      <ul class="checklist">
+        <li>Configurar <code>DENARIUS_JWT_SECRET</code> y <code>DENARIUS_ENCRYPTION_KEY</code> con valores aleatorios de &ge; 32 caracteres en producción.</li>
+        <li>Servir Denarius exclusivamente detrás de HTTPS (TLS 1.2+) y configurar <code>DENARIUS_CORS_ORIGINS</code> solo con los dominios autorizados.</li>
+        <li>Cargar el certificado <code>.p12</code> oficial con su contraseña desde <code>POST /api/certificados</code> (se guarda cifrada en BD).</li>
+        <li>Crear una API Key exclusiva por sistema conectado, con los <strong>scopes mínimos</strong>, <strong>fecha de expiración</strong> y <strong><code>allowed_ips</code></strong>.</li>
+        <li>Validar conectividad con <code>GET /api/v1/status</code> y verificar <code>certificado_activo: true</code> y <code>sifen_ambiente: "prod"</code>.</li>
+        <li>Enviar siempre <code>Idempotency-Key</code> y <code>external_id</code> al emitir facturas.</li>
+        <li>Registrar el webhook HTTPS, verificar firma <code>X-Denarius-Signature</code> (HMAC-SHA256) y ejecutar prueba con <code>POST /api/v1/webhooks/{id}/test</code>.</li>
+        <li>Deshabilitar OpenAPI público si no se requiere (<code>DENARIUS_EXPOSE_OPENAPI_DOCS=false</code>) y monitorear <code>AuditLog</code>.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>Denarius (by Aurelius) · Manual de Integración API v1</span>
+      <span>SIFEN / e-Kuatia Paraguay · Documento Técnico Autocontenido</span>
+    </footer>
+  </main>
+
+  <script>
+    function switchTab(btn, lang) {
+      const box = btn.closest('[data-tabs]');
+      box.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      box.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      const panel = box.querySelector(`.tab-panel[data-lang="${lang}"]`);
+      if (panel) panel.classList.add('active');
+    }
+
+    function copyToClipboard(text, btn) {
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = '¡Copiado!';
+        setTimeout(() => { btn.textContent = old; }, 1600);
+      });
+    }
+
+    function copyText(btn) {
+      const pre = btn.closest('.code-box').querySelector('pre');
+      if (pre) copyToClipboard(pre.innerText, btn);
+    }
+
+    function copyActiveTab(btn) {
+      const pre = btn.closest('[data-tabs]').querySelector('.tab-panel.active pre');
+      if (pre) copyToClipboard(pre.innerText, btn);
+    }
+
+    /* --- Consola Interactiva de Pruebas --- */
+    const TEST_SCENARIOS = {
+      health: { method: 'GET', path: '/api/health', body: null },
+      status: { method: 'GET', path: '/api/v1/status', body: null },
+      emitir_borrador: {
+        method: 'POST',
+        path: '/api/v1/facturas',
+        idem: true,
+        body: {
+          external_id: 'TEST-PLAYGROUND-' + Date.now().toString().slice(-6),
+          i_tip_emi: 1,
+          i_ti_de: 1,
+          receptor_ruc: '80012345',
+          receptor_dv: '6',
+          receptor_nombre: 'CLIENTE DE PRUEBAS S.A.',
+          receptor_dir: 'Av. Mariscal Lopez 1234',
+          i_cond_ope: 1,
+          firmar: false,
+          enviar_sifen: false,
+          lineas: [
+            {
+              d_cod_int: 'TEST-001',
+              d_des_pro_ser: 'Servicio de prueba API v1',
+              d_cant_pro_ser: 1,
+              d_p_uni_pro_ser: 110000,
+              d_tasa_iva: 10
+            }
+          ]
+        }
+      },
+      listar_facturas: { method: 'GET', path: '/api/v1/facturas?limit=10', body: null },
+      crear_cliente: {
+        method: 'POST',
+        path: '/api/v1/clientes',
+        body: {
+          ruc: '80099988',
+          dv: '1',
+          nombre: 'CLIENTE PRUEBA INTEGRACION S.R.L.',
+          direccion: 'Asuncion, Paraguay',
+          email: 'facturacion@clienteprueba.com.py'
+        }
+      },
+      listar_productos: { method: 'GET', path: '/api/v1/productos', body: null },
+      listar_webhooks: { method: 'GET', path: '/api/v1/webhooks', body: null }
+    };
+
+    function generateIdemKey() {
+      const rnd = (crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : ('idem-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+      document.getElementById('test-idem').value = rnd;
+    }
+
+    function toggleApiKeyVisibility() {
+      const el = document.getElementById('test-api-key');
+      el.type = (el.type === 'password') ? 'text' : 'password';
+    }
+
+    function clearTestOutput() {
+      document.getElementById('test-output-area').style.display = 'none';
+    }
+
+    function loadTestScenario() {
+      const key = document.getElementById('test-scenario').value;
+      const sc = TEST_SCENARIOS[key];
+      if (!sc) return;
+      document.getElementById('test-method').value = sc.method;
+      document.getElementById('test-path').value = sc.path;
+      const bodyWrap = document.getElementById('test-body-wrap');
+      const bodyEl = document.getElementById('test-body');
+      if (sc.body) {
+        bodyWrap.style.display = 'block';
+        bodyEl.value = JSON.stringify(sc.body, null, 2);
+      } else {
+        bodyWrap.style.display = 'none';
+        bodyEl.value = '';
+      }
+      if (sc.idem && !document.getElementById('test-idem').value) {
+        generateIdemKey();
+      }
+    }
+
+    async function runLiveTest() {
+      const btn = document.getElementById('btn-run-test');
+      const base = document.getElementById('test-base-url').value.trim().replace(/\/+$/, '');
+      const path = document.getElementById('test-path').value.trim();
+      const method = document.getElementById('test-method').value;
+      const apiKey = document.getElementById('test-api-key').value.trim();
+      const idem = document.getElementById('test-idem').value.trim();
+      const bodyText = document.getElementById('test-body').value.trim();
+
+      const outArea = document.getElementById('test-output-area');
+      const metaEl = document.getElementById('test-resp-meta');
+      const hdrEl = document.getElementById('test-resp-headers');
+      const respBodyEl = document.getElementById('test-resp-body');
+
+      const headers = { 'Accept': 'application/json' };
+      if (apiKey) headers['X-API-Key'] = apiKey;
+      if (idem && ['POST', 'PUT', 'PATCH'].includes(method)) headers['Idempotency-Key'] = idem;
+
+      const opts = { method, headers };
+      if (['POST', 'PUT', 'PATCH'].includes(method) && bodyText) {
+        headers['Content-Type'] = 'application/json';
+        opts.body = bodyText;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Ejecutando...';
+      const t0 = performance.now();
+
+      try {
+        const res = await fetch(base + path, opts);
+        const ms = Math.round(performance.now() - t0);
+        const raw = await res.text();
+        let pretty = raw;
+        try { pretty = JSON.stringify(JSON.parse(raw), null, 2); } catch (_) {}
+
+        const cls = res.ok ? 'status-ok' : (res.status < 500 ? 'status-warn' : 'status-err');
+        const reqId = res.headers.get('X-Request-ID') || '-';
+        const rlRem = res.headers.get('X-RateLimit-Remaining');
+        const rlLim = res.headers.get('X-RateLimit-Limit');
+
+        metaEl.innerHTML =
+          `<span class="status-badge ${cls}">HTTP ${res.status} ${res.statusText}</span>` +
+          `<span class="pill">Tiempo: ${ms} ms</span>` +
+          `<span class="pill">X-Request-ID: ${reqId}</span>` +
+          (rlLim ? `<span class="pill">RateLimit: ${rlRem}/${rlLim}</span>` : '');
+
+        hdrEl.textContent = `${method} ${base}${path}`;
+        respBodyEl.textContent = pretty || '(Sin contenido)';
+        outArea.style.display = 'block';
+      } catch (err) {
+        const ms = Math.round(performance.now() - t0);
+        metaEl.innerHTML = `<span class="status-badge status-err">Error de Red / CORS</span><span class="pill">${ms} ms</span>`;
+        hdrEl.textContent = `${method} ${base}${path}`;
+        respBodyEl.textContent =
+          `No se pudo completar la solicitud: ${err.message}\n\n` +
+          `Verifique:\n` +
+          `1. Que la Base URL sea accesible desde su red (${base}).\n` +
+          `2. Si abrió este archivo localmente (file://), ábralo desde el servidor en ${base}/api/docs/integracion para evitar bloqueos CORS.`;
+        outArea.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '\u25B6 Ejecutar Prueba';
+      }
+    }
+
+    async function computeHmac() {
+      const secret = document.getElementById('hmac-secret').value;
+      const ts = document.getElementById('hmac-ts').value.trim();
+      const body = document.getElementById('hmac-body').value;
+      const given = document.getElementById('hmac-sig').value.trim();
+      const out = document.getElementById('hmac-output');
+
+      try {
+        const enc = new TextEncoder();
+        const key = await crypto.subtle.importKey(
+          'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+        );
+        const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(`${ts}.${body}`));
+        const hex = Array.from(new Uint8Array(sigBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        const expected = `sha256=${hex}`;
+        let html = `<div><strong>Firma esperada:</strong> ${expected}</div>`;
+        if (given) {
+          const match = (given === expected);
+          html += `<div style="margin-top:6px; color:${match ? '#4ade80' : '#f87171'};"><strong>Validación:</strong> ${match ? '✓ Firma VÁLIDA (coincide exactamente)' : '✗ Firma INVÁLIDA (no coincide)'}</div>`;
+        }
+        out.innerHTML = html;
+        out.style.display = 'block';
+      } catch (err) {
+        out.textContent = 'Error calculando HMAC (requiere navegador moderno o contexto seguro/localhost): ' + err.message;
+        out.style.display = 'block';
+      }
+    }
+
+    // Autocompletar Base URL si se sirve desde HTTP/HTTPS
+    (function initPlayground() {
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        document.getElementById('test-base-url').value = window.location.origin;
+      }
+    })();
+  </script>
+</body>
+</html>

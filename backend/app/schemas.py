@@ -216,7 +216,10 @@ class FacturaCreate(BaseModel):
     # Control de firma y envío
     firmar: bool = Field(False, description="Si True, firma el XML con el certificado activo de la empresa")
     enviar_sifen: bool = Field(False, description="Si True, envía el DE a SIFEN automáticamente post-firma")
-    cert_password: Optional[str] = Field(None, description="Contraseña del certificado .p12 para firma")
+    cert_password: Optional[str] = Field(None, description="Contraseña del certificado .p12 (opcional si ya se almacenó cifrada)")
+    # Integración externa
+    external_id: Optional[str] = Field(None, max_length=128, description="Identificador único en el sistema externo (ERP/POS)")
+    idempotency_key: Optional[str] = Field(None, max_length=128, description="Clave de idempotencia (también aceptada en header Idempotency-Key)")
 
 
 class FacturaOut(BaseModel):
@@ -237,6 +240,8 @@ class FacturaOut(BaseModel):
     lote_id: Optional[int] = None
     cdc_asociado: Optional[str] = ""
     moneda: Optional[str] = "PYG"
+    external_id: Optional[str] = None
+    idempotency_key: Optional[str] = None
     created_at: datetime
 
 
@@ -432,13 +437,17 @@ class FacturaRecibidaOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Webhooks
+# Webhooks & API Keys (Denarius Connect)
 # ---------------------------------------------------------------------------
 class WebhookCreate(BaseModel):
     url: str = Field(..., max_length=512)
-    evento: str = Field(..., max_length=64)
+    evento: str = Field(
+        ...,
+        max_length=64,
+        description="factura.creada | factura.firmada | factura.aprobada | factura.rechazada | factura.cancelada | *",
+    )
     descripcion: Optional[str] = ""
-    secreto: Optional[str] = ""
+    secreto: Optional[str] = Field(None, description="Secreto HMAC-SHA256 (si se omite, se genera automáticamente)")
 
 class WebhookUpdate(BaseModel):
     url: Optional[str] = None
@@ -455,6 +464,77 @@ class WebhookOut(BaseModel):
     descripcion: str
     activo: bool
     created_at: datetime
+
+
+class WebhookCreatedOut(WebhookOut):
+    secreto: str
+
+
+class WebhookDeliveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    webhook_id: int
+    delivery_id: str
+    evento: str
+    status_code: Optional[int] = None
+    success: bool
+    intentos: int
+    error: str
+    created_at: datetime
+
+
+class ApiKeyCreate(BaseModel):
+    nombre: str = Field(..., min_length=2, max_length=128, description="Nombre descriptivo (ej: ERP Producción)")
+    scopes: list[str] = Field(
+        default=[
+            "facturas:read",
+            "facturas:write",
+            "clientes:read",
+            "clientes:write",
+            "productos:read",
+            "productos:write",
+            "webhooks:manage",
+        ],
+        description="Lista de permisos otorgados a la API Key o ['*'] para acceso total operativo",
+    )
+    expires_in_days: Optional[int] = Field(None, ge=1, le=3650, description="Días hasta expiración (None = sin vencimiento)")
+    allowed_ips: list[str] = Field(
+        default=[],
+        description="Lista opcional de IPs o rangos CIDR permitidos (ej: ['200.10.20.30', '190.128.0.0/16']). Vacío = cualquier IP.",
+    )
+
+
+class ApiKeyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    empresa_id: int
+    nombre: str
+    prefijo: str
+    scopes: str
+    allowed_ips: str = ""
+    activo: bool
+    expires_at: Optional[datetime] = None
+    last_used_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class ApiKeyCreatedOut(ApiKeyOut):
+    api_key: str = Field(..., description="Clave secreta completa. Se muestra una sola vez.")
+
+
+class IntegracionStatusOut(BaseModel):
+    ok: bool
+    api_version: str
+    sifen_ambiente: str
+    auth_mode: str
+    empresa_id: int
+    empresa_nombre: str
+    emisor_ruc: str
+    emisor_razon_social: str
+    ultimo_num_doc: int
+    certificado_activo: bool
+    certificado_vence: Optional[datetime] = None
+    scopes: list[str]
 
 
 # ---------------------------------------------------------------------------

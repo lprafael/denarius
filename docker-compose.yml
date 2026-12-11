@@ -40,6 +40,8 @@ services:
       - ./Manuales:/app/xsd:ro
       - ./MANUAL_USUARIO.md:/app/MANUAL_USUARIO.md:ro
       - ./MANUAL_TECNICO.md:/app/MANUAL_TECNICO.md:ro
+      - ./CONTRATO_INTEGRACION_API.md:/app/CONTRATO_INTEGRACION_API.md:ro
+      - ./MANUAL_INTEGRACION_DESARROLLADORES.html:/app/MANUAL_INTEGRACION_DESARROLLADORES.html:ro
 
   # -------------------------------------------------------
   # FRONTEND (Web App)

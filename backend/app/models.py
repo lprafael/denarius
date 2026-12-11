@@ -53,6 +53,7 @@ class Empresa(Base):
     facturas_recibidas: Mapped[list["FacturaRecibida"]] = relationship(back_populates="empresa", cascade="all, delete-orphan")
     webhooks: Mapped[list["Webhook"]] = relationship(back_populates="empresa", cascade="all, delete-orphan")
     lotes: Mapped[list["LoteDE"]] = relationship(back_populates="empresa", cascade="all, delete-orphan")
+    api_keys: Mapped[list["ApiKey"]] = relationship(back_populates="empresa", cascade="all, delete-orphan")
 
     # Restricción de equipos
     restriccion_equipos: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -230,6 +231,10 @@ class Factura(Base):
     cancelado_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     motivo_cancelacion: Mapped[str] = mapped_column(String(255), default="")
 
+    # Integración externa (idempotencia y trazabilidad con ERP/POS)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
 
@@ -257,6 +262,10 @@ class Factura(Base):
     emisor: Mapped["Emisor"] = relationship(backref="facturas")
     lineas: Mapped[list["FacturaLinea"]] = relationship(back_populates="factura", cascade="all, delete-orphan")
     eventos: Mapped[list["EventoDE"]] = relationship(back_populates="factura", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "idempotency_key", name="_factura_empresa_idempotency_uc"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -523,7 +532,7 @@ class FacturaRecibida(Base):
 
 
 # ---------------------------------------------------------------------------
-# Denarius Connect (by Aurelius) (Webhooks)
+# Denarius Connect (by Aurelius) (Webhooks & API Keys)
 # ---------------------------------------------------------------------------
 class Webhook(Base):
     __tablename__ = "webhook"
@@ -531,7 +540,7 @@ class Webhook(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     empresa_id: Mapped[int] = mapped_column(ForeignKey("empresa.id"), index=True)
     url: Mapped[str] = mapped_column(String(512))
-    evento: Mapped[str] = mapped_column(String(64)) # factura.emitida, factura.cancelada, etc.
+    evento: Mapped[str] = mapped_column(String(64)) # factura.creada, factura.aprobada, factura.cancelada, *
     descripcion: Mapped[str] = mapped_column(String(255), default="")
     secreto: Mapped[str] = mapped_column(String(128), default="")
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -539,6 +548,48 @@ class Webhook(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     empresa: Mapped["Empresa"] = relationship(back_populates="webhooks")
+    deliveries: Mapped[list["WebhookDelivery"]] = relationship(back_populates="webhook", cascade="all, delete-orphan")
+
+
+class WebhookDelivery(Base):
+    __tablename__ = "webhook_delivery"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    webhook_id: Mapped[int] = mapped_column(ForeignKey("webhook.id"), index=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey("empresa.id"), index=True)
+    delivery_id: Mapped[str] = mapped_column(String(64), index=True)
+    evento: Mapped[str] = mapped_column(String(64))
+    payload_json: Mapped[str] = mapped_column(Text, default="")
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    response_body: Mapped[str] = mapped_column(Text, default="")
+    success: Mapped[bool] = mapped_column(Boolean, default=False)
+    intentos: Mapped[int] = mapped_column(Integer, default=1)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    webhook: Mapped["Webhook"] = relationship(back_populates="deliveries")
+
+
+class ApiKey(Base):
+    __tablename__ = "api_key"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey("empresa.id"), index=True)
+    nombre: Mapped[str] = mapped_column(String(128))
+    prefijo: Mapped[str] = mapped_column(String(24), index=True)
+    key_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    scopes: Mapped[str] = mapped_column(
+        String(512),
+        default="facturas:read,facturas:write,clientes:read,clientes:write,productos:read,productos:write,webhooks:manage",
+    )
+    allowed_ips: Mapped[str] = mapped_column(String(512), default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    empresa: Mapped["Empresa"] = relationship(back_populates="api_keys")
 
 # ---------------------------------------------------------------------------
 # Presupuestos

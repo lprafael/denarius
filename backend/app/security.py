@@ -1,20 +1,90 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import ipaddress
 import bcrypt
 import secrets
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, HTTPException, Request
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models import AuditLog, Usuario, Empresa, EquipoAutorizado
+from app.models import ApiKey, AuditLog, Usuario, Empresa, EquipoAutorizado
 
 
 bearer = HTTPBearer(auto_error=False)
+API_KEY_PREFIX = "dnk_live_"
+
+# Scopes válidos para API Keys
+VALID_API_SCOPES = {
+    "*",
+    "facturas:read",
+    "facturas:write",
+    "clientes:read",
+    "clientes:write",
+    "productos:read",
+    "productos:write",
+    "webhooks:manage",
+}
+
+
+@dataclass
+class ApiPrincipal:
+    """Representa un cliente externo autenticado mediante API Key."""
+    id: int | None
+    empresa_id: int
+    email: str
+    nombre: str
+    rol: str = "api_client"
+    activo: bool = True
+    auth_mode: str = "api_key"
+    api_key_id: int | None = None
+    scopes: set[str] = field(default_factory=set)
+
+
+# ---------------------------------------------------------------------------
+# Cifrado simétrico de secretos (ej. contraseña de certificado .p12)
+# ---------------------------------------------------------------------------
+def _get_fernet() -> Fernet:
+    raw = (settings.encryption_key or settings.jwt_secret).encode("utf-8")
+    key = base64.urlsafe_b64encode(hashlib.sha256(raw).digest())
+    return Fernet(key)
+
+
+def cifrar_secreto(texto: str) -> str:
+    if not texto:
+        return ""
+    return _get_fernet().encrypt(texto.encode("utf-8")).decode("utf-8")
+
+
+def descifrar_secreto(token: str) -> str:
+    if not token:
+        return ""
+    try:
+        return _get_fernet().decrypt(token.encode("utf-8")).decode("utf-8")
+    except InvalidToken:
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Generación y verificación de API Keys
+# ---------------------------------------------------------------------------
+def hash_api_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def generar_api_key() -> tuple[str, str, str]:
+    """Retorna (raw_key, prefijo_visible, sha256_hash)."""
+    raw_key = f"{API_KEY_PREFIX}{secrets.token_urlsafe(32)}"
+    prefijo = raw_key[:16]
+    return raw_key, prefijo, hash_api_key(raw_key)
 
 # Segundos de bloqueo por intentos fallidos
 LOCK_MINUTES = 15
@@ -109,14 +179,113 @@ def iniciar_sesion(db: Session, usr: Usuario) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Dependency: usuario autenticado actual
+# Dependency: usuario autenticado actual (JWT o API Key)
 # ---------------------------------------------------------------------------
+def _ip_esta_permitida(client_ip: str, allowed_ips_csv: str) -> bool:
+    entries = [e.strip() for e in (allowed_ips_csv or "").split(",") if e.strip()]
+    if not entries:
+        return True
+    try:
+        addr = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+    for entry in entries:
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+            if addr in net:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _extraer_client_ip(request: Request | None) -> str:
+    if not request:
+        return ""
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
+
+def _autenticar_api_key(db: Session, raw_key: str, client_ip: str = "") -> ApiPrincipal:
+    clean_key = raw_key.strip()
+    key_hash = hash_api_key(clean_key)
+    api_key = db.query(ApiKey).filter(ApiKey.key_hash == key_hash).first()
+    if not api_key or not api_key.activo:
+        registrar_audit(
+            db,
+            accion="api_key_invalida",
+            entidad="api_key",
+            detalle=f"prefijo:{clean_key[:12]}",
+            ip=client_ip,
+        )
+        raise HTTPException(status_code=401, detail="API Key inválida o revocada")
+
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+    if api_key.expires_at and api_key.expires_at < ahora:
+        registrar_audit(
+            db,
+            accion="api_key_expirada",
+            empresa_id=api_key.empresa_id,
+            entidad="api_key",
+            entidad_id=str(api_key.id),
+            ip=client_ip,
+        )
+        raise HTTPException(status_code=401, detail="API Key expirada")
+
+    if api_key.allowed_ips and not _ip_esta_permitida(client_ip, api_key.allowed_ips):
+        registrar_audit(
+            db,
+            accion="api_key_ip_bloqueada",
+            empresa_id=api_key.empresa_id,
+            entidad="api_key",
+            entidad_id=str(api_key.id),
+            detalle=f"ip_rechazada:{client_ip}",
+            ip=client_ip,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Dirección IP no autorizada para esta API Key",
+        )
+
+    empresa = db.query(Empresa).filter(Empresa.id == api_key.empresa_id).first()
+    if not empresa or empresa.estado == "inactivo":
+        raise HTTPException(status_code=403, detail="Empresa inactiva o no habilitada")
+
+    api_key.last_used_at = ahora
+    db.commit()
+
+    scopes = {s.strip() for s in (api_key.scopes or "").split(",") if s.strip()}
+    return ApiPrincipal(
+        id=api_key.created_by_user_id,
+        empresa_id=api_key.empresa_id,
+        email=f"apikey:{api_key.prefijo}",
+        nombre=api_key.nombre,
+        rol="api_client",
+        activo=True,
+        auth_mode="api_key",
+        api_key_id=api_key.id,
+        scopes=scopes,
+    )
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     db: Session = Depends(get_db),
-) -> Usuario:
+) -> Usuario | ApiPrincipal:
+    client_ip = _extraer_client_ip(request)
+    # 1. Autenticación por API Key (header X-API-Key o Bearer dnk_...)
+    if x_api_key:
+        return _autenticar_api_key(db, x_api_key, client_ip)
+    if credentials and credentials.scheme.lower() == "bearer" and credentials.credentials.startswith("dnk_"):
+        return _autenticar_api_key(db, credentials.credentials, client_ip)
+
+    # 2. Autenticación estándar por JWT
     if not credentials or credentials.scheme.lower() != "bearer":
-        raise HTTPException(status_code=401, detail="Token requerido")
+        raise HTTPException(status_code=401, detail="Token o X-API-Key requerido")
     payload = decodificar_access_token(credentials.credentials)
     usuario_id = int(payload.get("sub", 0))
     usr = db.query(Usuario).filter(Usuario.id == usuario_id).first()
@@ -125,7 +294,26 @@ def get_current_user(
     return usr
 
 
-def get_admin_user(usr: Usuario = Depends(get_current_user)) -> Usuario:
+def require_scope(scope: str):
+    """Dependency que valida permisos para API Keys; usuarios JWT mantienen su control por rol."""
+    def _checker(principal: Usuario | ApiPrincipal = Depends(get_current_user)):
+        if isinstance(principal, ApiPrincipal):
+            if "*" not in principal.scopes and scope not in principal.scopes:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"La API Key no posee el permiso requerido: '{scope}'",
+                )
+        return principal
+
+    return _checker
+
+
+def get_admin_user(usr: Usuario | ApiPrincipal = Depends(get_current_user)) -> Usuario:
+    if isinstance(usr, ApiPrincipal):
+        raise HTTPException(
+            status_code=403,
+            detail="Esta operación administrativa requiere sesión de usuario administrador (JWT), no API Key.",
+        )
     r = str(usr.rol).lower()
     # Log para auditoría inmediata en la terminal
     print(f"AUTH CHECK: {usr.email} (Rol detectado: {r})")

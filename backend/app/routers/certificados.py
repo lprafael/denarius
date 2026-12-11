@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,7 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import Certificado, Usuario
 from app.schemas import CertificadoOut
-from app.security import get_admin_user, registrar_audit
+from app.security import cifrar_secreto, get_admin_user, registrar_audit
 
 router = APIRouter(prefix="/api/certificados", tags=["certificados"])
 
@@ -50,17 +52,32 @@ def cargar(
     admin: Usuario = Depends(get_admin_user),
 ):
     """Sube y registra un certificado PKCS#12 (.p12) para la empresa."""
-    if not archivo.filename.endswith((".p12", ".pfx")):
+    nombre_original = Path(archivo.filename or "").name
+    if not nombre_original.lower().endswith((".p12", ".pfx")):
         raise HTTPException(400, "Solo se aceptan archivos .p12 o .pfx")
 
-    p12_data = archivo.file.read()
+    p12_data = archivo.file.read(settings.max_cert_file_bytes + 1)
+    if len(p12_data) > settings.max_cert_file_bytes:
+        raise HTTPException(413, "El archivo de certificado excede el tamaño máximo permitido (2 MB)")
+
     info = _extraer_info_cert(p12_data, password)
 
+    # Sanitizar nombre y evitar Path Traversal almacenando con prefijo UUID
+    ext = Path(nombre_original).suffix.lower()
+    safe_stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(nombre_original).stem)[:48] or "cert"
+    safe_filename = f"{uuid.uuid4().hex[:12]}_{safe_stem}{ext}"
+
     # Guardar el archivo en disco en carpeta segura
-    store = Path(settings.cert_store_path) / str(admin.empresa_id)
+    store = (Path(settings.cert_store_path) / str(admin.empresa_id)).resolve()
     store.mkdir(parents=True, exist_ok=True)
-    dest = store / archivo.filename
+    dest = (store / safe_filename).resolve()
+    if not str(dest).startswith(str(store)):
+        raise HTTPException(400, "Nombre de archivo inválido")
     dest.write_bytes(p12_data)
+    try:
+        os.chmod(dest, 0o600)
+    except OSError:
+        pass
 
     # Desactivar certificados previos
     db.query(Certificado).filter(
@@ -71,6 +88,7 @@ def cargar(
         empresa_id=admin.empresa_id,
         alias=alias,
         ruta_archivo=str(dest),
+        contrasena_enc=cifrar_secreto(password) if password else "",
         numero_serie=info.get("numero_serie", ""),
         fecha_venc=info.get("fecha_venc"),
         activo=True,

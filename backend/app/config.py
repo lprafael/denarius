@@ -18,6 +18,19 @@ class Settings(BaseSettings):
     jwt_access_expire_minutes: int = 60
     jwt_refresh_expire_days: int = 30
 
+    # Integración API externa (Denarius Connect)
+    # Clave opcional para cifrar contraseñas de certificados .p12 (si está vacía, se deriva de jwt_secret)
+    encryption_key: str = ""
+    rate_limit_per_minute: int = 120
+    webhook_timeout_seconds: int = 10
+    webhook_max_retries: int = 3
+    # Seguridad avanzada
+    webhook_allow_private_ips: bool = False
+    webhook_require_https_in_prod: bool = True
+    max_request_body_bytes: int = 5 * 1024 * 1024  # 5 MB
+    max_cert_file_bytes: int = 2 * 1024 * 1024     # 2 MB
+    expose_openapi_docs: bool = True
+
     # Google Auth
     google_client_id: str = "CAMBIAR_EN_PRODUCCION"
 

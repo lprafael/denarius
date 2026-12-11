@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
@@ -12,19 +12,51 @@ from app.database import get_db
 from app.models import Certificado, Emisor, EstadoEnvioDE, Factura, FacturaLinea, EventoDE, Usuario, Producto
 from app.routers.emisor import _get_or_create_emisor
 from app.schemas import FacturaCreate, FacturaDetalle, FacturaOut
-from app.security import get_current_user, registrar_audit
+from app.security import (
+    ApiPrincipal,
+    descifrar_secreto,
+    get_current_user,
+    registrar_audit,
+    require_scope,
+)
 from app.sifen.cdc import generar_cdc
 from app.sifen.de_xml import construir_xml_rde
 from app.sifen.qr import construir_d_car_qr, digest_placeholder_para_qr
 from app.sifen.sifen_client import consultar_ruc_set
 from app.sifen.totales import LineaCalculo, calcular_totales_lineas
 from app.sifen.xsd_validator import validar_xml_contra_xsd
+from app.webhooks import disparar_evento_webhook
 
 router = APIRouter(prefix="/api/facturas", tags=["facturas"])
 
 
-def _get_ip(request: Request) -> str:
-    return request.client.host if request.client else ""
+def _get_ip(request: Request | None) -> str:
+    return request.client.host if request and request.client else ""
+
+
+def _resolver_cert_password(cert: Certificado, explicit_password: str | None) -> str:
+    if explicit_password:
+        return explicit_password
+    if cert.contrasena_enc:
+        return descifrar_secreto(cert.contrasena_enc)
+    return ""
+
+
+def _factura_webhook_data(f: Factura) -> dict:
+    return {
+        "factura_id": f.id,
+        "cdc": f.cdc,
+        "numero_documento": f.numero_documento,
+        "external_id": f.external_id,
+        "idempotency_key": f.idempotency_key,
+        "estado_envio": f.estado_envio,
+        "sifen_protocolo": f.sifen_protocolo,
+        "d_tot_gral_ope": f.d_tot_gral_ope,
+        "d_tot_iva": f.d_tot_iva,
+        "receptor_ruc": f.receptor_ruc,
+        "receptor_nombre": f.receptor_nombre,
+        "cancelado": f.cancelado,
+    }
 
 
 @router.get("", response_model=list[FacturaOut])
@@ -33,8 +65,10 @@ def listar(
     limit: int = 100,
     estado: str | None = None,
     empresa_id: int | None = None,
+    external_id: str | None = None,
+    cdc: str | None = None,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
 ):
     if usuario.rol == "superadmin":
         q = db.query(Factura)
@@ -45,15 +79,48 @@ def listar(
         
     if estado:
         q = q.filter(Factura.estado_envio == estado)
+    if external_id:
+        q = q.filter(Factura.external_id == external_id)
+    if cdc:
+        q = q.filter(Factura.cdc == cdc)
     return q.order_by(Factura.id.desc()).offset(skip).limit(limit).all()
 
+
+@router.get("/by-cdc/{cdc}", response_model=FacturaDetalle)
+def obtener_por_cdc(
+    cdc: str,
+    db: Session = Depends(get_db),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
+):
+    q = db.query(Factura).filter(Factura.cdc == cdc)
+    if usuario.rol != "superadmin":
+        q = q.filter(Factura.empresa_id == usuario.empresa_id)
+    f = q.first()
+    if not f:
+        raise HTTPException(404, "Factura no encontrada")
+    return f
+
+
+@router.get("/by-external-id/{external_id}", response_model=FacturaDetalle)
+def obtener_por_external_id(
+    external_id: str,
+    db: Session = Depends(get_db),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
+):
+    q = db.query(Factura).filter(Factura.external_id == external_id)
+    if usuario.rol != "superadmin":
+        q = q.filter(Factura.empresa_id == usuario.empresa_id)
+    f = q.order_by(Factura.id.desc()).first()
+    if not f:
+        raise HTTPException(404, "Factura no encontrada para ese external_id")
+    return f
 
 
 @router.get("/{factura_id}", response_model=FacturaDetalle)
 def obtener(
     factura_id: int,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
 ):
     q = db.query(Factura).filter(Factura.id == factura_id)
     if usuario.rol != "superadmin":
@@ -70,7 +137,7 @@ def exportar_xml(
     factura_id: int,
     firmado: bool = False,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
 ):
     q = db.query(Factura).filter(Factura.id == factura_id)
     if usuario.rol != "superadmin":
@@ -92,8 +159,9 @@ class MotivoCancelacion(BaseModel):
 def cancelar_factura(
     factura_id: int,
     body: MotivoCancelacion,
+    background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:write")),
 ):
     f = db.query(Factura).filter(Factura.id == factura_id, Factura.empresa_id == usuario.empresa_id).first()
     if not f:
@@ -104,6 +172,7 @@ def cancelar_factura(
         f.cancelado_at = datetime.now(timezone.utc)
         f.motivo_cancelacion = body.motivo
         db.commit()
+        disparar_evento_webhook(usuario.empresa_id, "factura.cancelada", _factura_webhook_data(f), background_tasks)
         return {"ok": True, "msg": "Factura cancelada localmente", "evento": "cancelacion"}
     elif f.estado_envio == EstadoEnvioDE.pendiente:
         # Aún no fue SIFEN, se puede invalidar localmente nomás (según Guía)
@@ -112,6 +181,7 @@ def cancelar_factura(
         f.cancelado_at = datetime.now(timezone.utc)
         f.motivo_cancelacion = body.motivo
         db.commit()
+        disparar_evento_webhook(usuario.empresa_id, "factura.cancelada", _factura_webhook_data(f), background_tasks)
         return {"ok": True, "msg": "Factura invalidada localmente (no fue a SIFEN)"}
     else:
         raise HTTPException(422, "No se puede cancelar en el estado actual")
@@ -122,10 +192,32 @@ def cancelar_factura(
 def crear(
     body: FacturaCreate,
     request: Request,
+    background_tasks: BackgroundTasks,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:write")),
 ):
-    emisor: Emisor = _get_or_create_emisor(db, usuario.empresa_id)
+    # Idempotencia: si ya existe una factura con la misma clave para esta empresa, devolverla sin duplicar
+    idem_key = (idempotency_key or body.idempotency_key or "").strip() or None
+    if idem_key:
+        existente = (
+            db.query(Factura)
+            .filter(Factura.empresa_id == usuario.empresa_id, Factura.idempotency_key == idem_key)
+            .first()
+        )
+        if existente:
+            return existente
+
+    # Bloqueo transaccional sobre Emisor para evitar colisiones de numeración bajo concurrencia
+    emisor = (
+        db.query(Emisor)
+        .filter(Emisor.empresa_id == usuario.empresa_id)
+        .with_for_update()
+        .first()
+    )
+    if not emisor:
+        emisor = _get_or_create_emisor(db, usuario.empresa_id)
+
     if not body.lineas:
         raise HTTPException(400, "Debe incluir al menos una línea")
     for ln in body.lineas:
@@ -231,6 +323,8 @@ def crear(
         d_tot_iva=tot.d_tot_iva,
         d_car_qr=d_car_qr,
         estado_envio=EstadoEnvioDE.pendiente,
+        external_id=body.external_id.strip() if body.external_id else None,
+        idempotency_key=idem_key,
     )
     db.add(factura)
     db.flush()
@@ -292,7 +386,7 @@ def crear(
         ).order_by(Certificado.id.desc()).first()
         if not cert:
             raise HTTPException(400, "No hay certificado digital activo para esta empresa. Cargue un certificado .p12 primero.")
-        pwd = body.cert_password or ""
+        pwd = _resolver_cert_password(cert, body.cert_password)
         try:
             from app.sifen.firma import firmar_xml_rde, extraer_digest_value
             xml_firmado = firmar_xml_rde(xml, cert.ruta_archivo, pwd)
@@ -348,6 +442,17 @@ def crear(
         detalle=f"CDC:{cdc} Total:{tot.d_tot_gral_ope}",
         ip=_get_ip(request),
     )
+
+    # Webhooks
+    wh_data = _factura_webhook_data(factura)
+    disparar_evento_webhook(usuario.empresa_id, "factura.creada", wh_data, background_tasks)
+    if factura.estado_envio == EstadoEnvioDE.firmado:
+        disparar_evento_webhook(usuario.empresa_id, "factura.firmada", wh_data, background_tasks)
+    elif factura.estado_envio == EstadoEnvioDE.aprobado:
+        disparar_evento_webhook(usuario.empresa_id, "factura.aprobada", wh_data, background_tasks)
+    elif factura.estado_envio == EstadoEnvioDE.rechazado:
+        disparar_evento_webhook(usuario.empresa_id, "factura.rechazada", wh_data, background_tasks)
+
     return factura
 
 
@@ -356,8 +461,9 @@ def firmar(
     factura_id: int,
     cert_password: str = "",
     request: Request = None,
+    background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:write")),
 ):
     """Firma un DE ya generado con el certificado activo de la empresa."""
     from app.sifen.firma import firmar_xml_rde, extraer_digest_value
@@ -374,8 +480,9 @@ def firmar(
     if not cert:
         raise HTTPException(400, "No hay certificado activo")
 
+    pwd = _resolver_cert_password(cert, cert_password)
     try:
-        xml_firmado = firmar_xml_rde(f.xml_generado, cert.ruta_archivo, cert_password)
+        xml_firmado = firmar_xml_rde(f.xml_generado, cert.ruta_archivo, pwd)
         f.xml_firmado = xml_firmado
         f.estado_envio = EstadoEnvioDE.firmado
         db.commit()
@@ -385,6 +492,7 @@ def firmar(
 
     registrar_audit(db, accion="firmar_factura", empresa_id=usuario.empresa_id, usuario_id=usuario.id,
                     entidad="factura", entidad_id=str(factura_id), ip=_get_ip(request) if request else "")
+    disparar_evento_webhook(usuario.empresa_id, "factura.firmada", _factura_webhook_data(f), background_tasks)
     return f
 
 
@@ -393,8 +501,9 @@ def enviar_a_sifen(
     factura_id: int,
     cert_password: str = "",
     request: Request = None,
+    background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:write")),
 ):
     """Envía el DE firmado al Webservice SIFEN."""
     from app.sifen.sifen_client import enviar_lote_de
@@ -416,12 +525,15 @@ def enviar_a_sifen(
     # Si se aprobó, actualizar stock
     if f.estado_envio == EstadoEnvioDE.aprobado:
         _actualizar_stock_por_factura(db, f)
-        db.commit()
+    db.commit()
+    db.refresh(f)
 
     registrar_audit(db, accion="enviar_sifen", empresa_id=usuario.empresa_id, usuario_id=usuario.id,
                     entidad="factura", entidad_id=str(factura_id),
                     detalle=f"codigo:{resultado.get('codigo')} aprobado:{resultado.get('aprobado')}",
                     ip=_get_ip(request) if request else "")
+    evento_sifen = "factura.aprobada" if f.estado_envio == EstadoEnvioDE.aprobado else "factura.rechazada"
+    disparar_evento_webhook(usuario.empresa_id, evento_sifen, _factura_webhook_data(f), background_tasks)
     return f
 
 
@@ -438,7 +550,7 @@ def _actualizar_stock_por_factura(db: Session, factura: Factura):
 def consultar_sifen(
     factura_id: int,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
 ):
     """Consulta el estado actual del DE en los servidores SIFEN."""
     from app.sifen.sifen_client import consultar_estado_de
@@ -464,7 +576,7 @@ from jinja2 import Environment, FileSystemLoader
 def generar_kude(
     factura_id: int,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user),
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read")),
 ):
     """Genera la representación gráfica (KuDE) de la factura en HTML basándose en una plantilla."""
     f = db.query(Factura).filter(Factura.id == factura_id, Factura.empresa_id == usuario.empresa_id).first()
@@ -506,7 +618,7 @@ def generar_kude(
 def consultar_ruc(
     ruc: str,
     db: Session = Depends(get_db),
-    usuario: Usuario = Depends(get_current_user)
+    usuario: Usuario | ApiPrincipal = Depends(require_scope("facturas:read"))
 ):
     """
     Consulta un RUC en SIFEN mediante el certificado de la empresa del usuario.
@@ -529,7 +641,6 @@ def consultar_ruc(
     if not os.path.exists(p12_abs_path):
         raise HTTPException(400, f"Archivo certificado no encontrado en disco: {cert.alias}")
     
-    # Nota: la contraseña se asume vacía o manejada por el almacén seguro. 
-    # Si requiere pass, se debe proveer o usar cert.contrasena_enc
-    res = consultar_ruc_set(ruc, p12_path=p12_abs_path, p12_password="")
+    pwd = _resolver_cert_password(cert, None)
+    res = consultar_ruc_set(ruc, p12_path=p12_abs_path, p12_password=pwd)
     return res
